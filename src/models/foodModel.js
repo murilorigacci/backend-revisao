@@ -5,13 +5,33 @@ export const create = async (data) => {
 };
 
 export const findAll = async (filters = {}) => {
-    const { nome, descricao, categoria, preco } = filters;
+    const { nome, categoria, available } = filters;
     const where = {};
 
-    if (nome) where.nome = { contains: nome, mode: 'insensitive' };
-    if (descricao) where.descricao = { contains: descricao, mode: 'insensitive' };
-    if (categoria) where.categoria = { contains: categoria, mode: 'insensitive' };
-    if (preco !== undefined) where.preco = parseFloat(preco);
+    // Filtro por nome (busca parcial, case-insensitive)
+    if (nome && nome.trim() !== '') {
+        where.nome = { contains: nome, mode: 'insensitive' };
+    }
+
+    // Filtro por categoria (busca exata, case-insensitive)
+    if (categoria && categoria.trim() !== '') {
+        where.categoria = { contains: categoria, mode: 'insensitive' };
+    }
+
+    // Filtro por disponibilidade
+    if (available !== undefined && available !== null && available !== '') {
+        // Converter string para booleano
+        let isAvailable;
+        if (typeof available === 'boolean') {
+            isAvailable = available;
+        } else if (typeof available === 'string') {
+            const lower = available.toLowerCase();
+            isAvailable = lower === 'true' || lower === '1' || lower === 'yes';
+        } else {
+            isAvailable = Boolean(available);
+        }
+        where.available = isAvailable;
+    }
 
     return await prisma.food.findMany({
         where,

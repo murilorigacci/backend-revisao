@@ -1,4 +1,12 @@
 import * as model from '../models/foodModel.js';
+import {
+    validateFoodData,
+    validateId,
+    validatePrice,
+    validateCategory,
+    validateAvailable,
+    getValidCategories,
+} from '../utils/validations.js';
 
 export const getAll = async (req, res) => {
     try {
@@ -24,17 +32,23 @@ export const create = async (req, res) => {
             });
         }
 
-        const { nome, descricao, categoria, preco } = req.body;
+        const { nome, descricao, categoria, preco, available } = req.body;
 
-        if (!nome) return res.status(400).json({ error: 'O nome (nome) é obrigatório!' });
-        if (!categoria) return res.status(400).json({ error: 'A categoria (categoria) é obrigatório!' });
-        if (!preco) return res.status(400).json({ error: 'O preço (preco) é obrigatório!' });
+        // Validar todos os dados
+        const validation = validateFoodData({ nome, descricao, categoria, preco, available });
+        if (!validation.valid) {
+            return res.status(400).json({ error: validation.error });
+        }
+
+        // Converter valores e preparar dados
+        const availableValue = available !== undefined ? validateAvailable(available).value : true;
 
         const data = await model.create({
-            nome,
-            descricao,
+            nome: nome.trim(),
+            descricao: descricao.trim(),
             categoria,
             preco: parseFloat(preco),
+            available: availableValue,
         });
 
         res.status(201).json({
@@ -51,8 +65,10 @@ export const getById = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (isNaN(id)) {
-            return res.status(400).json({ error: 'O ID enviado não é um número válido.' });
+        // Validar ID
+        const idValidation = validateId(id);
+        if (!idValidation.valid) {
+            return res.status(400).json({ error: idValidation.error });
         }
 
         const data = await model.findById(id);
@@ -72,18 +88,63 @@ export const update = async (req, res) => {
 
         if (!req.body || Object.keys(req.body).length === 0) {
             return res.status(400).json({
-                error: 'Corpo da requisição vazio. Envie os dados do exemplo!',
+                error: 'Corpo da requisição vazio. Envie os dados a atualizar!',
             });
         }
 
-        if (isNaN(id)) return res.status(400).json({ error: 'ID inválido.' });
+        // Validar ID
+        const idValidation = validateId(id);
+        if (!idValidation.valid) {
+            return res.status(400).json({ error: idValidation.error });
+        }
 
         const exists = await model.findById(id);
         if (!exists) {
             return res.status(404).json({ error: 'Comida não encontrada para atualizar.' });
         }
 
-        const data = await model.update(id, req.body);
+        // Preparar dados para atualização
+        const updateData = {};
+
+        if (req.body.nome !== undefined) {
+            if (typeof req.body.nome !== 'string' || req.body.nome.trim() === '') {
+                return res.status(400).json({ error: 'O nome deve ser uma string não vazia!' });
+            }
+            updateData.nome = req.body.nome.trim();
+        }
+
+        if (req.body.descricao !== undefined) {
+            if (typeof req.body.descricao !== 'string' || req.body.descricao.trim() === '') {
+                return res.status(400).json({ error: 'A descrição deve ser uma string não vazia!' });
+            }
+            updateData.descricao = req.body.descricao.trim();
+        }
+
+        if (req.body.preco !== undefined) {
+            const priceValidation = validatePrice(req.body.preco);
+            if (!priceValidation.valid) {
+                return res.status(400).json({ error: priceValidation.error });
+            }
+            updateData.preco = parseFloat(req.body.preco);
+        }
+
+        if (req.body.categoria !== undefined) {
+            const categoryValidation = validateCategory(req.body.categoria);
+            if (!categoryValidation.valid) {
+                return res.status(400).json({ error: categoryValidation.error });
+            }
+            updateData.categoria = req.body.categoria;
+        }
+
+        if (req.body.available !== undefined) {
+            const availableValidation = validateAvailable(req.body.available);
+            if (!availableValidation.valid) {
+                return res.status(400).json({ error: availableValidation.error });
+            }
+            updateData.available = availableValidation.value;
+        }
+
+        const data = await model.update(id, updateData);
         res.json({
             message: `A comida "${data.nome}" foi atualizada com sucesso!`,
             data,
@@ -98,7 +159,11 @@ export const remove = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (isNaN(id)) return res.status(400).json({ error: 'ID inválido.' });
+        // Validar ID
+        const idValidation = validateId(id);
+        if (!idValidation.valid) {
+            return res.status(400).json({ error: idValidation.error });
+        }
 
         const exists = await model.findById(id);
         if (!exists) {
